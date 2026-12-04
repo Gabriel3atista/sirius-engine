@@ -1,4 +1,4 @@
-# YT Downloader
+# Sirius Engine
 
 Aplicação simples para baixar vídeos com `yt-dlp`, usando Next.js na interface e FastAPI no serviço de download.
 

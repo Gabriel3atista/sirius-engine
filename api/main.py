@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from yt_dlp import YoutubeDL
 from yt_dlp.utils import DownloadError
 
-app = FastAPI(title="Video Downloader API")
+app = FastAPI(title="Sirius Engine API")
 _download_progress: dict[str, dict[str, str | int]] = {}
 _download_progress_lock = threading.Lock()
 

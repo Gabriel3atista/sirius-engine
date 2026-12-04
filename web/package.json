@@ -1,5 +1,5 @@
 {
-  "name": "yt-downloader-web",
+  "name": "sirius-engine-web",
   "version": "1.0.0",
   "private": true,
   "scripts": {
@@ -8,6 +8,8 @@
     "start": "next start --hostname 0.0.0.0"
   },
   "dependencies": {
+    "@ui-sdk/core": "^0.1.0-beta.13",
+    "@ui-sdk/react": "^0.1.0-beta.13",
     "motion": "^14.14.0",
     "next": "16.4.6",
     "react": "^19.2.0",

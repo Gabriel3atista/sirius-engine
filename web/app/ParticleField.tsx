@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import { createNightSky } from "./nightSky";
 
 function platformFor(input: string): "youtube" | "tiktok" | null {
   try {
@@ -20,7 +21,7 @@ const platformShapes = {
 type Point = { x: number; y: number };
 type EyePoint = Point & { region: "sclera" | "lid" | "iris"; flow?: number; lane?: number };
 type GlobePoint = Point & { z: number; land: boolean };
-type Particle = { x: number; y: number; startX: number; startY: number; homeX: number; homeY: number; offsetX: number; offsetY: number; velocityX: number; velocityY: number; phase: number; speed: number; size: number; glow: number; near: number; hue: number; spatialColor: boolean; twinkleSpeed: number; arrivalDelay: number; curveX: number; curveY: number; opacity: number };
+type Particle = { x: number; y: number; homeX: number; homeY: number; offsetX: number; offsetY: number; velocityX: number; velocityY: number; phase: number; speed: number; arrivalDelay: number; curveX: number; curveY: number; };
 type DownloadVisualState = "idle" | "loading" | "error" | "success";
 
 const continentPolygons: Array<Array<[number, number]>> = [
@@ -78,22 +79,18 @@ function sampleStroke(points: Point[], progress: number, halfWidth: number): Poi
   return { x: center.x - (dy / length) * offset, y: center.y + (dx / length) * offset };
 }
 
+const SKY_HOLD_SECONDS = .85;
 const FORMATION_DURATION_SECONDS = 4.5;
 const FORMATION_STAGGER_SECONDS = 1.8;
 const FORMATION_CURVE_SPREAD = .11;
 const LOGO_TRANSITION_SPEED = 1.8;
 const EYE_MOTION_RESPONSE = 6;
-const BLINK_RESPONSE = 28;
+const EYE_CENTER_X = .5;
+const EYE_CENTER_Y = .33;
 const POINTER_RADIUS = 150;
 const FAST_POINTER_SPEED = 620;
 const RETURN_SPRING = 14;
 const PARTICLE_DAMPING = 7;
-const BACKGROUND_STAR_COUNT = 900;
-// Adjust these bounds to change the rendered size range of static stars.
-const BACKGROUND_STAR_SIZE_MIN = 1;
-const BACKGROUND_STAR_SIZE_MAX = 5;
-const BACKGROUND_STAR_COLORED_GLOW_START = .68;
-const BACKGROUND_STAR_GLOW_MAX = .8;
 
 export default function ParticleField({ url, downloadState, progress }: { url: string; downloadState: DownloadVisualState; progress: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -121,7 +118,7 @@ export default function ParticleField({ url, downloadState, progress }: { url: s
 
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ canvas: el, alpha: true, antialias: true, powerPreference: "high-performance" });
+      renderer = new THREE.WebGLRenderer({ canvas: el, alpha: true, antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: true });
     } catch {
       return;
     }
@@ -191,7 +188,7 @@ export default function ParticleField({ url, downloadState, progress }: { url: s
       eye,
     };
     const formationParticleCount = Math.max(eye.length, targets.youtube.length, targets.tiktok.length);
-    const count = formationParticleCount + BACKGROUND_STAR_COUNT;
+    const count = formationParticleCount;
     const globePoints: GlobePoint[] = Array.from({ length: formationParticleCount }, (_, index) => {
       let longitude: number;
       let latitude: number;
@@ -236,23 +233,15 @@ export default function ParticleField({ url, downloadState, progress }: { url: s
     const successTargets = Array.from({ length: formationParticleCount }, (_, index) =>
       sampleStroke([{ x: -28, y: 0 }, { x: -8, y: 20 }, { x: 28, y: -26 }], index / formationParticleCount, 6)
     );
+    const sky = createNightSky(count);
+    const { positions, colors, opacities } = sky;
+    scene.add(sky.points);
     const particles: Particle[] = Array.from({ length: count }, (_, index) => {
-      const isBackgroundParticle = index >= formationParticleCount;
-      const homeX = .02 + Math.random() * .96;
-      const homeY = .02 + Math.random() * .96;
-      const startX = isBackgroundParticle ? homeX : .02 + Math.random() * .96;
-      const startY = isBackgroundParticle ? homeY : .02 + Math.random() * .96;
-      const near = Math.random();
-      const glowProgress = Math.max(0, (near - BACKGROUND_STAR_COLORED_GLOW_START) / (1 - BACKGROUND_STAR_COLORED_GLOW_START));
-      const glow = isBackgroundParticle ? glowProgress * BACKGROUND_STAR_GLOW_MAX : .8 + Math.random() * 1.8;
-      const size = isBackgroundParticle
-        ? BACKGROUND_STAR_SIZE_MIN + near * (BACKGROUND_STAR_SIZE_MAX - BACKGROUND_STAR_SIZE_MIN - glow * 2)
-        : .5 + Math.random();
+      const homeX = (1 + positions[index * 3]) / 2;
+      const homeY = (1 - positions[index * 3 + 1]) / 2;
       return {
-        x: startX,
-        y: startY,
-        startX,
-        startY,
+        x: homeX,
+        y: homeY,
         homeX,
         homeY,
         offsetX: 0,
@@ -261,88 +250,14 @@ export default function ParticleField({ url, downloadState, progress }: { url: s
         velocityY: 0,
         phase: Math.random() * Math.PI * 2,
         speed: .2 + Math.random() * .35,
-        size,
-        glow,
-        near,
-        hue: Math.random() < .18 ? 35 + Math.random() * 22 : 185 + Math.random() * 95,
-        spatialColor: Math.random() < .38,
-        twinkleSpeed: isBackgroundParticle ? .6 + Math.random() * 1.4 : .7 + Math.random() * 3.8,
         arrivalDelay: Math.random() * FORMATION_STAGGER_SECONDS,
         curveX: (Math.random() - .5) * FORMATION_CURVE_SPREAD,
         curveY: (Math.random() - .5) * FORMATION_CURVE_SPREAD,
-        opacity: isBackgroundParticle ? .44 - near * .14 : .95,
       };
     });
-    const formationStartedAt = performance.now();
+    let formationStartedAt: number | undefined;
     let formationComplete = false;
 
-    const positions = new Float32Array(count * 3);
-    const colors = new Float32Array(count * 3);
-    const opacities = new Float32Array(count);
-    const brightnesses = new Float32Array(count);
-    const haloStrengths = new Float32Array(count);
-    const sizes = new Float32Array(count);
-    const glows = new Float32Array(count);
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute("aColor", new THREE.BufferAttribute(colors, 3));
-    geometry.setAttribute("aOpacity", new THREE.BufferAttribute(opacities, 1));
-    geometry.setAttribute("aBrightness", new THREE.BufferAttribute(brightnesses, 1));
-    geometry.setAttribute("aHaloStrength", new THREE.BufferAttribute(haloStrengths, 1));
-    geometry.setAttribute("aSize", new THREE.BufferAttribute(sizes, 1));
-    geometry.setAttribute("aGlow", new THREE.BufferAttribute(glows, 1));
-    const material = new THREE.ShaderMaterial({
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      vertexShader: `
-        attribute vec3 aColor;
-        attribute float aOpacity;
-        attribute float aBrightness;
-        attribute float aHaloStrength;
-        attribute float aSize;
-        attribute float aGlow;
-        uniform float uPixelRatio;
-        varying vec3 vColor;
-        varying float vOpacity;
-        varying float vBrightness;
-        varying float vCoreRadius;
-        varying float vGlowStrength;
-        void main() {
-          vColor = aColor;
-          vOpacity = aOpacity;
-          vBrightness = aBrightness;
-          float diameter = aSize + aGlow * 2.0;
-          vCoreRadius = (aSize / diameter) * 0.48;
-          vGlowStrength = aHaloStrength;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = diameter * uPixelRatio;
-        }
-      `,
-      fragmentShader: `
-        varying vec3 vColor;
-        varying float vOpacity;
-        varying float vBrightness;
-        varying float vCoreRadius;
-        varying float vGlowStrength;
-        void main() {
-          float distanceFromCenter = length(gl_PointCoord - vec2(0.5));
-          float core = 1.0 - smoothstep(vCoreRadius * 0.68, vCoreRadius, distanceFromCenter);
-          float halo = exp(-distanceFromCenter * distanceFromCenter * 34.0) * vGlowStrength;
-          float alpha = max(core, halo) * vOpacity;
-          vec3 haloColor = vColor * 1.35 * vBrightness;
-          vec3 color = mix(haloColor, vec3(1.0), core);
-          gl_FragColor = vec4(color, alpha);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }
-      `,
-      uniforms: { uPixelRatio: { value: 1 } },
-    });
-    const stars = new THREE.Points(geometry, material);
-    stars.frustumCulled = false;
-    scene.add(stars);
     const tint = new THREE.Color();
 
     function onPointerMove(event: PointerEvent) {
@@ -396,19 +311,18 @@ export default function ParticleField({ url, downloadState, progress }: { url: s
       if (w !== renderedWidth || h !== renderedHeight || ratio !== renderedRatio) {
         renderer.setPixelRatio(ratio);
         renderer.setSize(w, h, false);
-        camera.right = w;
-        camera.bottom = h;
-        camera.updateProjectionMatrix();
-        material.uniforms.uPixelRatio.value = ratio;
+        sky.resize(w, h, ratio);
         renderedWidth = w;
         renderedHeight = h;
         renderedRatio = ratio;
       }
 
+      formationStartedAt ??= now;
+      const elapsed = (now - formationStartedAt) / 1000 - SKY_HOLD_SECONDS;
       const current = active.current;
       const visual = downloadVisual.current;
       const statusActive = visual.state !== "idle";
-      if (statusActive || now - formationStartedAt >= (FORMATION_STAGGER_SECONDS + FORMATION_DURATION_SECONDS) * 1000) {
+      if (motion.matches || statusActive || elapsed >= FORMATION_STAGGER_SECONDS + FORMATION_DURATION_SECONDS) {
         formationComplete = true;
       }
       const points = current ? targets[current] : eye;
@@ -466,11 +380,10 @@ export default function ParticleField({ url, downloadState, progress }: { url: s
       const globeCos = Math.cos(globeRotation);
       const globeSin = Math.sin(globeRotation);
       particles.forEach((particle, index) => {
-        const isBackgroundParticle = index >= formationParticleCount;
         let target: EyePoint | Point | undefined = points[index];
         let globeVisibility = 1;
         let globeLand = false;
-        if (statusActive && index < formationParticleCount) {
+        if (statusActive) {
           if (visual.state === "loading") {
             const globe = globePoints[index];
             const rotatedX = globe.x * globeCos + globe.z * globeSin;
@@ -487,18 +400,15 @@ export default function ParticleField({ url, downloadState, progress }: { url: s
         let localX = target?.x ?? 0;
         let localY = target?.y ?? 0;
         const region = target && !statusActive && !current && "region" in target ? target.region : null;
-        let lidSide: "upper" | "lower" | null = null;
         let visible = true;
         if (region === "lid" && target && "flow" in target && typeof target.flow === "number") {
           const flow = (target.flow + now * .000006 * (.8 + particle.speed)) % 1;
           if (flow < .5) {
-            lidSide = "upper";
             localX = -62 + flow * 248;
             const lidEdge = 29 * Math.sin(((localX + 62) / 124) * Math.PI);
             const lane = ("lane" in target && typeof target.lane === "number" ? target.lane : 0) * Math.min(1, lidEdge / 8) * (1 - blink);
             localY = -lidEdge + blink * lidEdge * 1.76 + lane;
           } else {
-            lidSide = "lower";
             localX = 62 - (flow - .5) * 248;
             const lidEdge = 29 * Math.sin(((localX + 62) / 124) * Math.PI);
             const lane = ("lane" in target && typeof target.lane === "number" ? target.lane : 0) * Math.min(1, lidEdge / 8) * (1 - blink);
@@ -530,46 +440,35 @@ export default function ParticleField({ url, downloadState, progress }: { url: s
         }
         const targetX = target ? localX - (isPlatformTarget ? 12 : 0) : 0;
         const targetY = target ? localY - (isPlatformTarget ? 12 : 0) : 0;
-        const x = isBackgroundParticle
-          ? particle.homeX
-          : target
-          ? .5 + targetX * scale / w
-          : .02 + .96 * particle.homeX + .006 * Math.sin(t);
-        const y = isBackgroundParticle
-          ? particle.homeY
-          : target
-          ? .33 + targetY * scale / h
-          : .02 + .96 * particle.homeY + .006 * Math.cos(t);
+        const x = target
+          ? EYE_CENTER_X + targetX * scale / w
+          : particle.homeX;
+        const y = target
+          ? EYE_CENTER_Y + targetY * scale / h
+          : particle.homeY;
 
         const formationProgress = Math.min(1, Math.max(0,
-          (now - formationStartedAt) / 1000 - particle.arrivalDelay
+          elapsed - particle.arrivalDelay
         ) / FORMATION_DURATION_SECONDS);
-        const easedFormation = 1 - Math.pow(1 - formationProgress, 3);
-        if (isBackgroundParticle) {
-          particle.x = particle.homeX;
-          particle.y = particle.homeY;
-          particle.offsetX = 0;
-          particle.offsetY = 0;
-          particle.velocityX = 0;
-          particle.velocityY = 0;
-        } else if (formationProgress < 1 && !formationComplete) {
+        const easedFormation = formationComplete ? 1 : formationProgress * formationProgress * (3 - 2 * formationProgress);
+        if (formationProgress < 1 && !formationComplete) {
           const arc = Math.sin(Math.PI * easedFormation);
-          particle.x = particle.startX + (x - particle.startX) * easedFormation + particle.curveX * arc;
-          particle.y = particle.startY + (y - particle.startY) * easedFormation + particle.curveY * arc;
+          particle.x = particle.homeX + (x - particle.homeX) * easedFormation + particle.curveX * arc;
+          particle.y = particle.homeY + (y - particle.homeY) * easedFormation + particle.curveY * arc;
         } else {
           const particleBlend = statusActive
             ? eyeBlend
-            : region === "lid" && !current && blink > 0
-            ? 1 - Math.exp(-dt * BLINK_RESPONSE)
+            : region === "lid" && !current && !transitioning && blink > 0
+            ? 1
             : current || transitioning ? blend : eyeBlend;
           particle.x += (x - particle.x) * particleBlend;
           particle.y += (y - particle.y) * particleBlend;
         }
-        const baseScreenX = particle.x * w + offsetX * scale;
-        const baseScreenY = particle.y * h + offsetY * scale;
+        const baseScreenX = particle.x * w + offsetX * scale * easedFormation;
+        const baseScreenY = particle.y * h + offsetY * scale * easedFormation;
         const pointerAge = now - pointerUpdatedAt;
         const effectivePointerSpeed = pointerAge < 140 ? pointerSpeed : 0;
-        if (!isBackgroundParticle && pointerInside && !statusActive) {
+        if (pointerInside && formationComplete && !statusActive) {
           const dx = pointerX - baseScreenX - particle.offsetX;
           const dy = pointerY - baseScreenY - particle.offsetY;
           const distance = Math.hypot(dx, dy);
@@ -580,32 +479,18 @@ export default function ParticleField({ url, downloadState, progress }: { url: s
             particle.velocityY += dy / distance * force * falloff * dt;
           }
         }
-        if (!isBackgroundParticle) {
-          particle.velocityX += (-particle.offsetX * RETURN_SPRING - particle.velocityX * PARTICLE_DAMPING) * dt;
-          particle.velocityY += (-particle.offsetY * RETURN_SPRING - particle.velocityY * PARTICLE_DAMPING) * dt;
-          particle.offsetX += particle.velocityX * dt;
-          particle.offsetY += particle.velocityY * dt;
-        }
-        if ((region === "sclera" || region === "iris") && blink > 0) {
-          const renderedX = ((particle.x - .5) * w / scale) + offsetX + particle.offsetX / scale;
-          const renderedY = ((particle.y - .5) * h / scale) + offsetY + particle.offsetY / scale;
+        particle.velocityX += (-particle.offsetX * RETURN_SPRING - particle.velocityX * PARTICLE_DAMPING) * dt;
+        particle.velocityY += (-particle.offsetY * RETURN_SPRING - particle.velocityY * PARTICLE_DAMPING) * dt;
+        particle.offsetX += particle.velocityX * dt;
+        particle.offsetY += particle.velocityY * dt;
+        if ((region === "sclera" || region === "iris") && formationComplete) {
+          const renderedX = ((particle.x - EYE_CENTER_X) * w / scale) + offsetX + (blink > 0 ? particle.offsetX / scale : 0);
+          const renderedY = ((particle.y - EYE_CENTER_Y) * h / scale) + offsetY + (blink > 0 ? particle.offsetY / scale : 0);
           const lidEdge = 29 * Math.sin((Math.max(-62, Math.min(62, renderedX)) + 62) * Math.PI / 124);
-          const lidBand = Math.min(1, lidEdge / 8) * 1.5 * (1 - blink);
-          const upperLid = -lidEdge + blink * lidEdge * 1.76 - lidBand;
-          const lowerLid = lidEdge - blink * lidEdge * .24 + lidBand;
-          visible = visible && blink < 1 && renderedY >= upperLid && renderedY <= lowerLid;
+          const upperLid = -lidEdge + blink * lidEdge * 1.76;
+          const lowerLid = lidEdge - blink * lidEdge * .24;
+          visible = visible && blink < 1 && renderedX >= -62 && renderedX <= 62 && renderedY >= upperLid && renderedY <= lowerLid;
         }
-        if (region === "lid" && lidSide && blink > 0) {
-          const renderedX = ((particle.x - .5) * w / scale) + particle.offsetX / scale;
-          const renderedY = ((particle.y - .5) * h / scale) + particle.offsetY / scale;
-          const lidEdge = 29 * Math.sin((Math.max(-62, Math.min(62, renderedX)) + 62) * Math.PI / 124);
-          const laneWidth = Math.min(1, lidEdge / 8) * (2 * (1 - blink) + .25);
-          const lidY = lidSide === "upper"
-            ? -lidEdge + blink * lidEdge * 1.76
-            : lidEdge - blink * lidEdge * .24;
-          visible = Math.abs(renderedY - lidY) <= laneWidth;
-        }
-        particle.opacity = isBackgroundParticle ? .44 - particle.near * .14 : .95;
         let light = 1;
         if (region === "sclera" || region === "iris") {
           const nx = (localX + offsetX) / 62;
@@ -613,18 +498,9 @@ export default function ParticleField({ url, downloadState, progress }: { url: s
           const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
           light = .42 + .58 * Math.max(0, -.4 * nx - .45 * ny + .8 * nz);
         }
-        const twinkle = .5 + .5 * Math.sin(now * .001 * particle.twinkleSpeed + particle.phase);
-        const brightness = isBackgroundParticle
-          ? (.36 + particle.near * .64) * (.65 + twinkle * .35)
-          : 1;
-        const screenX = baseScreenX + particle.offsetX;
-        const screenY = baseScreenY + particle.offsetY;
-        const positionHue = 190 + Math.min(1, Math.max(0, screenX / w * .7 + screenY / h * .3)) * 105;
-        const hue = particle.spatialColor ? positionHue : particle.hue;
         const positionIndex = index * 3;
-        positions[positionIndex] = screenX;
-        positions[positionIndex + 1] = screenY;
-        positions[positionIndex + 2] = 0;
+        positions[positionIndex] = 2 * (baseScreenX + particle.offsetX) / w - 1;
+        positions[positionIndex + 1] = 1 - 2 * (baseScreenY + particle.offsetY) / h;
         if (statusActive && visual.state === "loading") {
           const shade = .5 + .5 * Math.sin(particle.phase * 1.73);
           const blueHue = (globeLand ? .588 : .59) + shade * .035;
@@ -638,25 +514,16 @@ export default function ParticleField({ url, downloadState, progress }: { url: s
           const shade = .5 + .5 * Math.sin(particle.phase * 1.73);
           tint.setHSL(.3 + shade * .07, .76 + shade * .2, .57 + shade * .1);
         } else {
-          tint.setHSL(hue / 360, .96, .64);
+          tint.setRGB(0, 0, 0);
         }
         colors[positionIndex] = tint.r;
         colors[positionIndex + 1] = tint.g;
         colors[positionIndex + 2] = tint.b;
-        opacities[index] = visible ? particle.opacity * light * globeVisibility : 0;
-        brightnesses[index] = brightness;
-        const glowProgress = Math.max(0, (particle.near - BACKGROUND_STAR_COLORED_GLOW_START) / (1 - BACKGROUND_STAR_COLORED_GLOW_START));
-        haloStrengths[index] = isBackgroundParticle ? glowProgress * Math.min(1, .76 + particle.near * .24) : Math.min(1, .72 + particle.glow * .045);
-        sizes[index] = particle.size;
-        glows[index] = particle.glow * (isBackgroundParticle ? 1 : .75 + twinkle * .45);
+        const targetOpacity = visible ? light * globeVisibility : 0;
+        opacities[index] = 1 + (targetOpacity - 1) * easedFormation;
       });
-      geometry.attributes.position.needsUpdate = true;
-      geometry.attributes.aColor.needsUpdate = true;
-      geometry.attributes.aOpacity.needsUpdate = true;
-      geometry.attributes.aBrightness.needsUpdate = true;
-      geometry.attributes.aHaloStrength.needsUpdate = true;
-      geometry.attributes.aSize.needsUpdate = true;
-      geometry.attributes.aGlow.needsUpdate = true;
+      sky.updateFormation();
+      sky.setTime(motion.matches ? 0 : now / 1000);
       renderer.render(scene, camera);
 
       if (!document.hidden && !motion.matches) frame = requestAnimationFrame(draw);
@@ -679,9 +546,11 @@ export default function ParticleField({ url, downloadState, progress }: { url: s
       observer.disconnect();
       motion.removeEventListener("change", restart);
       document.removeEventListener("visibilitychange", restart);
-      scene.remove(stars);
-      geometry.dispose();
-      material.dispose();
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerEnd);
+      window.removeEventListener("pointercancel", onPointerEnd);
+      scene.remove(sky.points);
+      sky.dispose();
       renderer.dispose();
     };
   }, []);
@@ -693,5 +562,5 @@ export default function ParticleField({ url, downloadState, progress }: { url: s
       : downloadState === "success"
         ? "Download concluído"
         : platform === "youtube" ? "YouTube" : platform === "tiktok" ? "TikTok" : "Olho humano animado";
-  return <canvas ref={canvas} className="pointer-events-none fixed inset-0 z-0 block h-svh w-screen opacity-80" role="img" aria-label={label} />;
+  return <canvas ref={canvas} className="pointer-events-none fixed inset-0 z-0 block h-svh w-screen" role="img" aria-label={label} />;
 }

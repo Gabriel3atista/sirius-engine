@@ -1,7 +1,12 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
+import { Button } from "@ui-sdk/react/button";
+import { GlassLayer, GlassSwap } from "@/components/liquid-glass/glass-layer";
+import { GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from "@/components/liquid-glass/glass-popover";
+import { GlassSelect } from "@/components/liquid-glass/glass-select";
+import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
 import ParticleField from "./ParticleField";
 
 type DownloadState = "idle" | "loading" | "success" | "error";
@@ -56,27 +61,10 @@ export default function Home() {
   const [particleState, setParticleState] = useState<DownloadState>("idle");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const resetTimer = useRef<number | null>(null);
-  const settingsRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => () => {
     if (resetTimer.current !== null) window.clearTimeout(resetTimer.current);
   }, []);
-
-  useEffect(() => {
-    if (!settingsOpen) return;
-    const closeOnPointerDown = (event: PointerEvent) => {
-      if (!settingsRef.current?.contains(event.target as Node)) setSettingsOpen(false);
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSettingsOpen(false);
-    };
-    document.addEventListener("pointerdown", closeOnPointerDown);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("pointerdown", closeOnPointerDown);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [settingsOpen]);
 
   useEffect(() => {
     const videoUrl = url.trim();
@@ -235,135 +223,146 @@ export default function Home() {
           : outputFormat === "mp3" ? "Baixar áudio"
             : "Baixar vídeo";
 
+  const qualityOptions = [
+    ...(formatsState === "ready" && availableHeights.length > 0 ? availableHeights : FALLBACK_HEIGHTS).map((height) => ({
+      value: `${height}p`,
+      label: getQualityLabel(height),
+    })),
+    { value: "best", label: "Melhor disponível" },
+  ];
+
+  const audioQualityOptions = [
+    { value: "320", label: "320 kbps" },
+    { value: "256", label: "256 kbps" },
+    { value: "192", label: "192 kbps" },
+    { value: "128", label: "128 kbps" },
+  ];
+
+  const submitMaterial = state === "success" || state === "error" ? "tinted" : "clear";
+  const submitToneClass =
+    state === "success"
+      ? "bg-emerald-600 text-white"
+      : state === "error"
+        ? "bg-red-700 text-white"
+        : "border border-white/15 bg-white/10 text-white backdrop-blur-md data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900";
+
   return (
-    <main className="relative flex min-h-svh flex-col items-center justify-center bg-neutral-950 bg-[radial-gradient(#242424_0.7px,transparent_0.7px)] bg-[size:22px_22px] px-6 py-8 font-sans text-neutral-100 antialiased">
+    <main className="relative flex min-h-svh flex-col items-center justify-center night-sky px-6 py-8 font-sans text-neutral-100 antialiased">
       <ParticleField url={url} downloadState={particleState} progress={progress} />
       <section className="relative z-10 mt-0 w-full max-w-[440px]" aria-label="Baixar vídeo">
         <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
-          <div className="relative" ref={settingsRef}>
-            <div className="flex gap-2">
-              <div className="relative min-w-0 flex-1">
-                <svg className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-neutral-500" aria-hidden="true" viewBox="0 0 24 24" fill="none">
-                  <path d="M10.5 13.5a4.25 4.25 0 0 0 6.01 0l3-3a4.25 4.25 0 0 0-6.01-6.01l-1.72 1.72" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                  <path d="M13.5 10.5a4.25 4.25 0 0 0-6.01 0l-3 3a4.25 4.25 0 0 0 6.01 6.01l1.72-1.72" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                </svg>
-                <input
-                  id="video-url"
-                  type="url"
-                  name="url"
-                  placeholder="Link do YouTube ou TikTok"
-                  aria-label="Link do vídeo"
-                  value={url}
-                  onChange={(event) => setUrl(event.target.value)}
-                  autoComplete="url"
-                  required
-                  className="h-12 w-full rounded-[14px] bg-neutral-900 py-0 pl-12 pr-3.5 text-sm text-neutral-100 outline-none transition-colors duration-150 placeholder:text-neutral-500 focus:bg-neutral-800"
-                />
-              </div>
-              <button
+          <div className="flex items-center gap-2.5">
+            <div
+              data-glass-host=""
+              className="relative flex h-12 min-w-0 flex-1 items-center rounded-full border border-white/15 bg-white/10 text-white shadow-sm backdrop-blur-md transition-[box-shadow] duration-150 focus-within:ring-2 focus-within:ring-white/35 data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900"
+            >
+              <GlassLayer material="clear" swell={false} pull={false} blur={2.5} tint={0.28} />
+              <svg className="pointer-events-none relative z-10 ml-4 h-5 w-5 shrink-0 text-white/55" aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                <path d="M10.5 13.5a4.25 4.25 0 0 0 6.01 0l3-3a4.25 4.25 0 0 0-6.01-6.01l-1.72 1.72" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                <path d="M13.5 10.5a4.25 4.25 0 0 0-6.01 0l-3 3a4.25 4.25 0 0 0 6.01 6.01l1.72-1.72" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+              </svg>
+              <input
+                id="video-url"
+                type="url"
+                name="url"
+                placeholder="Link do YouTube ou TikTok"
+                aria-label="Link do vídeo"
+                value={url}
+                onChange={(event) => setUrl(event.target.value)}
+                autoComplete="url"
+                required
+                className="relative z-10 h-full min-w-0 flex-1 bg-transparent pl-2.5 pr-4 text-sm text-inherit outline-none placeholder:text-white/45"
+              />
+            </div>
+
+            <GlassPopover open={settingsOpen} onOpenChange={setSettingsOpen} from="top">
+              <GlassPopoverTrigger
                 type="button"
                 aria-label="Configurações do download"
-                aria-haspopup="dialog"
-                aria-expanded={settingsOpen}
-                aria-controls="download-settings"
-                onClick={() => setSettingsOpen((open) => !open)}
-                className="flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center rounded-[14px] bg-neutral-900 text-neutral-400 outline-none transition-colors duration-150 hover:bg-neutral-800 hover:text-neutral-100 focus-visible:ring-2 focus-visible:ring-white/30"
+                className="h-12 w-12 !px-0 [&_svg]:size-5"
               >
                 <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                   <path d="M4 7h9m4 0h3M4 17h3m4 0h9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
                   <circle cx="15" cy="7" r="2" stroke="currentColor" strokeWidth="1.6" />
                   <circle cx="9" cy="17" r="2" stroke="currentColor" strokeWidth="1.6" />
                 </svg>
-              </button>
-            </div>
+              </GlassPopoverTrigger>
 
-            {settingsOpen && (
-              <div id="download-settings" role="dialog" aria-label="Configurações do download" className="absolute right-0 top-full z-30 mt-3 w-full rounded-2xl border border-white/10 bg-neutral-900 p-4 shadow-2xl shadow-black/50">
-                <h2 className="mb-4 text-sm font-medium text-neutral-100">Configurações do download</h2>
-                <div className="space-y-4">
-                  <label htmlFor="output-format" className="flex items-center justify-between gap-4 text-sm">
-                    <span className="shrink-0 text-neutral-400">Formato</span>
-                    <select
-                      id="output-format"
+              <GlassPopoverContent
+                id="download-settings"
+                aria-label="Configurações do download"
+                over="edge"
+                side="bottom"
+                align="end"
+                className="w-[min(calc(100vw-3rem),340px)]"
+              >
+                <GlassPopoverTitle className="text-sm font-semibold">Configurações do download</GlassPopoverTitle>
+                <div className="flex flex-col gap-4">
+                  <div className="flex flex-col gap-2">
+                    <span className="px-1 text-xs font-medium text-white/65">Formato</span>
+                    <GlassTabs
+                      aria-label="Formato"
+                      size="md"
                       value={outputFormat}
-                      onChange={(event) => setOutputFormat(event.target.value as "mp4" | "mp3")}
-                      className="h-10 min-w-0 w-48 cursor-pointer rounded-xl bg-neutral-800 px-3 text-sm text-neutral-100 outline-none focus:ring-2 focus:ring-white/15"
-                    >
-                      <option value="mp4">Vídeo (MP4)</option>
-                      <option value="mp3">Áudio (MP3)</option>
-                    </select>
-                  </label>
+                      onValueChange={setOutputFormat}
+                      className="w-full justify-between"
+                      options={[
+                        { value: "mp4", label: "Vídeo (MP4)" },
+                        { value: "mp3", label: "Áudio (MP3)" },
+                      ]}
+                    />
+                  </div>
 
                   {outputFormat === "mp4" ? (
-                    <label htmlFor="quality" className="flex items-center justify-between gap-4 text-sm">
-                      <span className="shrink-0 text-neutral-400">Qualidade</span>
-                      <select
-                        id="quality"
-                        name="quality"
-                        value={quality}
-                        onChange={(event) => setQuality(event.target.value)}
-                        className="h-10 min-w-0 w-48 cursor-pointer rounded-xl bg-neutral-800 px-3 text-sm text-neutral-100 outline-none focus:ring-2 focus:ring-white/15"
-                      >
-                        {(formatsState === "ready" && availableHeights.length > 0 ? availableHeights : FALLBACK_HEIGHTS).map((height) => (
-                          <option key={height} value={`${height}p`}>{getQualityLabel(height)}</option>
-                        ))}
-                        <option value="best">Melhor disponível</option>
-                      </select>
-                    </label>
+                    <GlassSelect
+                      label="Qualidade"
+                      name="quality"
+                      value={quality}
+                      onValueChange={(next) => {
+                        if (next) setQuality(next);
+                      }}
+                      options={qualityOptions}
+                      className="w-full"
+                    />
                   ) : (
-                    <label htmlFor="audio-quality" className="flex items-center justify-between gap-4 text-sm">
-                      <span className="shrink-0 text-neutral-400">Qualidade do áudio</span>
-                      <select
-                        id="audio-quality"
-                        value={audioQuality}
-                        onChange={(event) => setAudioQuality(event.target.value)}
-                        className="h-10 min-w-0 w-48 cursor-pointer rounded-xl bg-neutral-800 px-3 text-sm text-neutral-100 outline-none focus:ring-2 focus:ring-white/15"
-                      >
-                        <option value="320">320 kbps</option>
-                        <option value="256">256 kbps</option>
-                        <option value="192">192 kbps</option>
-                        <option value="128">128 kbps</option>
-                      </select>
-                    </label>
+                    <GlassSelect
+                      label="Qualidade do áudio"
+                      name="audio-quality"
+                      value={audioQuality}
+                      onValueChange={(next) => {
+                        if (next) setAudioQuality(next);
+                      }}
+                      options={audioQualityOptions}
+                      className="w-full"
+                    />
                   )}
                 </div>
-              </div>
-            )}
+              </GlassPopoverContent>
+            </GlassPopover>
           </div>
-          <motion.button
-            className="relative flex h-12 cursor-pointer items-center justify-center overflow-hidden rounded-[14px] border-0 font-medium text-white shadow-lg shadow-black/40 transition-[transform,box-shadow,opacity] duration-150 hover:shadow-xl active:translate-y-0 focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-white/55 disabled:cursor-wait disabled:opacity-75"
+
+          <Button
+            data-glass-host=""
             type="submit"
+            aria-label={buttonMessage}
             disabled={state === "loading" || formatsState === "loading"}
-            animate={{ backgroundColor: state === "success" ? "#166534" : state === "error" ? "#7f1d1d" : "#262626" }}
-            whileHover={state !== "idle" ? undefined : { backgroundColor: "#404040" }}
-            transition={{ backgroundColor: { duration: 0.24, ease: "easeOut" } }}
+            className={`relative inline-flex h-12 w-full cursor-pointer items-center justify-center rounded-full text-sm font-semibold whitespace-nowrap select-none outline-none focus-visible:ring-2 focus-visible:ring-white/45 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950 disabled:cursor-wait disabled:opacity-75 ${submitToneClass}`}
           >
-            <motion.span
-              className="pointer-events-none absolute inset-0 origin-left bg-white/10"
-              initial={false}
-              animate={{ scaleX: state === "loading" ? progress / 100 : state === "success" ? 1 : 0 }}
-              transition={{ duration: 0.22, ease: "linear" }}
-              aria-hidden="true"
-            />
-            <span className="relative z-10 flex items-center justify-center" role="status" aria-live="polite" aria-atomic="true">
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.span
-                  key={buttonMessage}
-                  className="block text-sm"
-                  initial={{ opacity: 0, filter: "blur(5px)", y: 4 }}
-                  animate={{ opacity: 1, filter: "blur(0px)", y: 0 }}
-                  exit={{ opacity: 0, filter: "blur(4px)", y: -2 }}
-                  transition={{ duration: 0.22, ease: "easeOut" }}
-                >
-                  {buttonMessage}
-                </motion.span>
-              </AnimatePresence>
+            <GlassLayer material={submitMaterial} pull />
+            <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]" aria-hidden="true">
+              <motion.span
+                className="block h-full w-full origin-left bg-white/15"
+                initial={false}
+                animate={{ scaleX: state === "loading" ? progress / 100 : state === "success" ? 1 : 0 }}
+                transition={{ duration: 0.22, ease: "linear" }}
+              />
             </span>
-          </motion.button>
+            <span className="relative z-10 flex items-center justify-center" role="status" aria-live="polite" aria-atomic="true">
+              <GlassSwap>{buttonMessage}</GlassSwap>
+            </span>
+          </Button>
         </form>
-
       </section>
-
     </main>
   );
 }

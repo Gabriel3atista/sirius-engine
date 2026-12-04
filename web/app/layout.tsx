@@ -14,13 +14,13 @@ const interDisplay = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Baixa aí — vídeos sem complicação",
+  title: "Sirius Engine",
   description: "Baixe vídeos da internet em poucos passos.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="pt-BR">
+    <html lang="pt-BR" className="dark">
       <body className={`${interDisplay.variable} min-h-svh scheme-dark bg-neutral-950 font-sans text-neutral-100 antialiased`}>{children}</body>
     </html>
   );

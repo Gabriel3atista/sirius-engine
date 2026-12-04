@@ -1,5 +1,13 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
   --font-sans: var(--font-inter-display);
+}
+
+.night-sky {
+  background-color: #03050a;
+  background-image:
+    radial-gradient(ellipse at 22% 24%, rgb(16 30 54 / 46%), transparent 54%),
+    radial-gradient(ellipse at 85% 83%, rgb(32 21 43 / 32%), transparent 48%);
 }
